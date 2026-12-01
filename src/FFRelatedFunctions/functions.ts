@@ -1,4 +1,4 @@
-import { mat3, mat4 } from 'gl-matrix';
+import { mat3, mat4, ReadonlyVec3, vec3 } from 'gl-matrix';
 import { ATTRIB, LIGHTING, createFixedFunction } from '../vendor/ff/ff';
 import type { TankPart } from '../Models/TankModel';
 import {
@@ -16,6 +16,76 @@ export type Mesh = {
   vao: WebGLVertexArrayObject;
   indexCount: number;
 };
+
+export type CameraMode = 'follow' | 'elevated' | 'firstPerson';
+
+export function setTankPartModelMatrix(
+  out: mat4,
+  part: TankPart,
+  tankX: number,
+  tankZ: number,
+  tankHeading: number,
+  turretHeading: number,
+  turretPivot: ReadonlyVec3,
+): void {
+  mat4.fromTranslation(out, [tankX, 0, tankZ]);
+  mat4.rotateY(out, out, tankHeading);
+  if (part.turretMounted) {
+    mat4.translate(out, out, turretPivot);
+    mat4.rotateY(out, out, turretHeading);
+    mat4.translate(out, out, [-turretPivot[0], -turretPivot[1], -turretPivot[2]]);
+  }
+  mat4.translate(out, out, part.position);
+  if (part.rotationX !== undefined) mat4.rotateX(out, out, part.rotationX);
+  if (part.rotationY !== undefined) mat4.rotateY(out, out, part.rotationY);
+  if (part.rotationZ !== undefined) mat4.rotateZ(out, out, part.rotationZ);
+  mat4.scale(out, out, part.scale);
+}
+
+export function computeViewMatrix(
+    tankMovementDirection: readonly [number, number],
+    cameraMode: CameraMode,
+    tankX: number,
+    tankZ: number,
+    muzzlePos: [number, number, number],
+    muzzleDir: [number, number, number],
+    view: mat4,
+    ): mat4 {
+        if (cameraMode === 'follow') {
+            const eye = vec3.fromValues(
+                tankX - tankMovementDirection[0] * 6,
+                3.2,
+                tankZ - tankMovementDirection[1] *6,
+            );
+            const target = vec3.fromValues(
+                tankX + tankMovementDirection[0] * 6,
+                1.0,
+                tankZ + tankMovementDirection[1] *6,
+            );
+            return mat4.lookAt(view, eye, target, [0, 1, 0])
+        }
+
+        if (cameraMode === 'elevated'){
+            const eye = vec3.fromValues(
+                tankX,
+                14,
+                tankZ + 10,
+            );
+            return mat4.lookAt(view, eye, [tankX, 0.6, tankZ], [0,1,0]);
+        }
+
+        const eye = vec3.fromValues(
+            muzzlePos[0],
+            muzzlePos[1],
+            muzzlePos[2],
+        );
+        const target = vec3.fromValues(
+            eye[0] + muzzleDir[0] * 10,
+            eye[1] + muzzleDir[1] * 10,
+            eye[2] + muzzleDir[2] * 10,
+        );
+        return mat4.lookAt(view,eye, target, [0,1,0]);
+    }
 
 type Geometry = {
   vertices: Float32Array;
@@ -78,7 +148,7 @@ export function setupState(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement
   gl.enable(gl.CULL_FACE);
 }
 
-export function setupScene(ff: FF): void {
+export function setupScene(ff: FF): { view: mat4; projection: mat4 } {
   ff.enable(LIGHTING);
   ff.setGlobalAmbient([0.2, 0.2, 0.2, 1]);
   ff.setLight(0, { position: [0.2, 1, 0.8, 0], diffuse: [1, 1, 1, 1] });
@@ -94,6 +164,7 @@ export function setupScene(ff: FF): void {
     100,
   );
   ff.setProjectionMatrix(projection);
+  return { view, projection };
 }
 
 export function render(
@@ -103,6 +174,10 @@ export function render(
   tankParts: readonly TankPart[],
   tankWheels: readonly TankPart[],
   tankX: number,
+  tankZ: number,
+  tankHeading: number,
+  turretHeading: number,
+  turretPivot: ReadonlyVec3,
   sphere: Mesh,
   spherePosition: readonly [number, number, number],
   targets: readonly {
@@ -126,13 +201,7 @@ export function render(
   for (const part of tankParts) {
     ff.setMaterial({ ambient: part.color, diffuse: part.color });
 
-    mat4.fromTranslation(model, [tankX, 0, 4]);
-    mat4.translate(model, model, part.position);
-    if (part.rotationX !== undefined) mat4.rotateX(model, model, part.rotationX);
-    if (part.rotationY !== undefined) mat4.rotateY(model, model, part.rotationY);
-    if (part.rotationZ !== undefined) mat4.rotateZ(model, model, part.rotationZ);
-    mat4.scale(model, model, part.scale);
-
+    setTankPartModelMatrix(model, part, tankX, tankZ, tankHeading, turretHeading, turretPivot);
     ff.setModelMatrix(model);
     ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
     gl.bindVertexArray(part.mesh.vao);
@@ -142,13 +211,7 @@ export function render(
   for (const wheel of tankWheels){
     ff.setMaterial({ ambient: wheel.color, diffuse: wheel.color });
 
-    mat4.fromTranslation(model, [tankX, 0, 4]);
-    mat4.translate(model, model, wheel.position);
-    if (wheel.rotationX !== undefined) mat4.rotateX(model, model, wheel.rotationX);
-    if (wheel.rotationY !== undefined) mat4.rotateY(model, model, wheel.rotationY);
-    if (wheel.rotationZ !== undefined) mat4.rotateZ(model, model, wheel.rotationZ);
-    mat4.scale(model, model, wheel.scale);
-
+    setTankPartModelMatrix(model, wheel, tankX, tankZ, tankHeading, turretHeading, turretPivot);
     ff.setModelMatrix(model);
     ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
     gl.bindVertexArray(wheel.mesh.vao);

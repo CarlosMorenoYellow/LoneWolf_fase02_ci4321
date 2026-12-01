@@ -6,6 +6,9 @@ import { ACTIVE_COLOR, INACTIVE_COLOR } from '../constants';
 
 export type Color = readonly [number, number, number, number];
 
+export const CANNON_BARREL_LENGTH = 2.2;
+export const TURRET_PIVOT = [0.2, 0.9, 0.05] as const;
+
 export type TankPart = {
   mesh: Mesh;
   position: readonly [number, number, number];
@@ -14,6 +17,7 @@ export type TankPart = {
   rotationX?: number;
   rotationY?: number;
   rotationZ?: number;
+  turretMounted?: boolean;
 };
 
 export type RotatingWheel = TankPart & {
@@ -37,17 +41,19 @@ export function createTankModel(
   const wheels = createMesh(gl, createPrism(0.28, 2.2, 4));
   const rotWheels1 = createMesh(gl, createPrism(0.3,1,6));
   const rotWheels2 = createMesh(gl, createPrism(0.2,1,6));
-  const cannonMesh = createMesh(gl, createPrism(0.28, 2.2, 8));
+  const cannonMesh = createMesh(gl, createPrism(0.28, CANNON_BARREL_LENGTH, 8));
   const triangularPiece = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.9));
   const wheelBorder = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.8, true));
 
   const cannon: TankPart = {
     mesh: cannonMesh,
-    position: [0.2, 0.9, 0],
+    position: [0.2, 0.9, -0.32],
     scale: [0.5, 0.8, 0.5],
     color: [0x2d / 255, 0x30 / 255, 0x17 / 255, 1],
-    rotationX: -Math.PI / 2,
-  };
+    rotationX: Math.PI /2,
+    rotationY: Math.PI,
+    turretMounted: true,
+};
   const powerIndicatorHigh: TankPart = {
     mesh: cube,
     position: [0.58, 0.55, 0.8],
@@ -257,9 +263,10 @@ export function createTankModel(
     },
     {
       mesh: cube,
-      position: [0.2, 0.9, 0.4],
+      position: TURRET_PIVOT,
       scale: [1, 0.5, 1],
       color: [0x54 / 255, 0x61 / 255, 0x14 / 255, 1],
+      turretMounted: true,
     },
     cannon,
     powerIndicatorHigh,

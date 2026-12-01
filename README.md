@@ -28,8 +28,11 @@ LoneWolf
 
 | Tecla | Acción |
 | --- | --- |
-| Flecha izquierda / derecha | Mover el tanque |
+| `W` / `S` | Avanzar / retroceder |
+| `A` / `D` | Girar la base del tanque |
+| Flecha izquierda / derecha | Girar la torreta |
 | Flecha arriba / abajo | Elevar / bajar el cañón |
+| `C` | Cambiar cámara |
 | Espacio | Disparar |
 | `1`, `2`, `3` | Seleccionar nivel de potencia |
 | `F` | Cambiar al siguiente nivel de potencia |
