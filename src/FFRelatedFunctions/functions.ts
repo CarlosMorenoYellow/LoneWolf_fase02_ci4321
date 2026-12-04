@@ -1,11 +1,12 @@
 import { mat3, mat4, ReadonlyVec3, vec3 } from 'gl-matrix';
-import { ATTRIB, LIGHTING, createFixedFunction } from '../vendor/ff/ff';
+import { ATTRIB, LIGHTING, createFixedFunction, TEXTURE_UNIT, TEXTURE_2D as FF_TEXTURE_2D, } from '../vendor/ff/ff';
 import type { TankPart } from '../Models/TankModel';
+import type { BillboardInstance } from '../Models/Billboard';
+import type { WallScene } from '../Models/WallModel';
 import {
   CANVAS_HEIGHT,
   CANVAS_WIDTH,
   CLEAR_COLOR,
-  GROUND_COLOR,
   NORMAL_OFFSET_BYTES,
   STRIDE_BYTES,
 } from '../constants';
@@ -90,6 +91,7 @@ export function computeViewMatrix(
 type Geometry = {
   vertices: Float32Array;
   indices: Uint16Array;
+  hasUV?: boolean;
 };
 
 export function getContext(canvas: HTMLCanvasElement): WebGL2RenderingContext {
@@ -116,14 +118,27 @@ function createVAO(
   gl: WebGL2RenderingContext,
   vertices: WebGLBuffer,
   indices: WebGLBuffer,
+  hasUV: boolean,
 ): WebGLVertexArrayObject {
   const vao = gl.createVertexArray()!;
+  const stride = hasUV ? 8 * Float32Array.BYTES_PER_ELEMENT : STRIDE_BYTES;
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, vertices);
   gl.enableVertexAttribArray(ATTRIB.POSITION);
-  gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, STRIDE_BYTES, 0);
+  gl.vertexAttribPointer(ATTRIB.POSITION, 3, gl.FLOAT, false, stride, 0);
   gl.enableVertexAttribArray(ATTRIB.NORMAL);
-  gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, STRIDE_BYTES, NORMAL_OFFSET_BYTES);
+  gl.vertexAttribPointer(ATTRIB.NORMAL, 3, gl.FLOAT, false, stride, NORMAL_OFFSET_BYTES);
+  if (hasUV) {
+    gl.enableVertexAttribArray(ATTRIB.UV);
+    gl.vertexAttribPointer(
+      ATTRIB.UV,
+      2,
+      gl.FLOAT,
+      false,
+      stride,
+      6 * Float32Array.BYTES_PER_ELEMENT,
+    );
+  }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indices);
   gl.bindVertexArray(null);
   return vao;
@@ -134,7 +149,7 @@ export function createMesh(gl: WebGL2RenderingContext, geometry: Geometry): Mesh
   const indexBuffer = createIndexBuffer(gl, geometry.indices);
 
   return {
-    vao: createVAO(gl, vertexBuffer, indexBuffer),
+    vao: createVAO(gl, vertexBuffer, indexBuffer, geometry.hasUV ?? false),
     indexCount: geometry.indices.length,
   };
 }
@@ -167,12 +182,123 @@ export function setupScene(ff: FF): { view: mat4; projection: mat4 } {
   return { view, projection };
 }
 
+export function loadTexture(
+  gl: WebGL2RenderingContext,
+  url: string,
+): Promise<WebGLTexture> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+
+    image.onload = () => {
+      const texture = gl.createTexture();
+      if (!texture) {
+        reject(new Error('No se pudo crear textura WebGL'));
+        return;
+      }
+
+      gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        image,
+      );
+
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+
+      resolve(texture);
+    };
+
+    image.onerror = () => {
+      reject(new Error(`No se pudo cargar la imagen: ${url}`));
+    }
+
+    image.src = url
+  })
+}
+
+export function drawBillboards(
+  gl: WebGL2RenderingContext,
+  ff: FF,
+  mesh: Mesh,
+  billboards: readonly BillboardInstance[],
+  viewMatrix: mat4,
+): void {
+  if (billboards.length === 0) return;
+
+  const cameraWorld = mat4.create();
+  if (!mat4.invert(cameraWorld, viewMatrix)) {
+    throw new Error('No se pudo invertir la matriz de vista para los billboards');
+  }
+
+  const cameraX = cameraWorld[12];
+  const cameraZ = cameraWorld[14];
+  const backToFront = [...billboards].sort((a, b) => {
+    const distanceSquared = (billboard: BillboardInstance): number => {
+      const dx = cameraX - billboard.position[0];
+      const dy = cameraWorld[13] - billboard.position[1];
+      const dz = cameraZ - billboard.position[2];
+      return dx * dx + dy * dy + dz * dz;
+    };
+
+    return distanceSquared(b) - distanceSquared(a);
+  });
+
+  const model = mat4.create();
+  const normalMatrix = mat3.create();
+
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.depthMask(false);
+  ff.disable(LIGHTING);
+  ff.setColor([1, 1, 1, 1]);
+  ff.enable(FF_TEXTURE_2D);
+  gl.bindVertexArray(mesh.vao);
+
+  for (const billboard of backToFront) {
+    const yaw = Math.atan2(
+      cameraX - billboard.position[0],
+      cameraZ - billboard.position[2],
+    );
+
+    mat4.fromTranslation(model, billboard.position);
+    mat4.rotateY(model, model, yaw);
+    mat4.scale(model, model, [billboard.width, billboard.height, 1]);
+
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, billboard.texture);
+    ff.setModelMatrix(model);
+    ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
+    ff.drawElements(gl.TRIANGLES, mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  gl.bindVertexArray(null);
+  ff.disable(FF_TEXTURE_2D);
+  ff.enable(LIGHTING);
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+}
+
 export function render(
   gl: WebGL2RenderingContext,
   ff: FF,
   ground: Mesh,
+  groundTexture: WebGLTexture[],
+  wallScene: WallScene,
+  Skybox: Mesh,
+  skyboxTexture: WebGLTexture,
+  viewMatrix: mat4,
   tankParts: readonly TankPart[],
   tankWheels: readonly TankPart[],
+  TankColorMultiplier: readonly [number, number, number, number],
   tankX: number,
   tankZ: number,
   tankHeading: number,
@@ -188,18 +314,116 @@ export function render(
   projectileRadius: number,
 ): void {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  ff.setMaterial({ ambient: GROUND_COLOR, diffuse: GROUND_COLOR });
 
   const model = mat4.create();
   const normalMatrix = mat3.create();
 
+  const cameraWorld = mat4.create();
+  if (!mat4.invert(cameraWorld,viewMatrix)) {
+    throw new Error('No se pudo invertir la matriz de la vista')
+  }
+
+  mat4.fromTranslation(model, [cameraWorld[12], cameraWorld[13], cameraWorld[14],]);
+  gl.disable(gl.CULL_FACE);
+  ff.disable(LIGHTING);
+  gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, skyboxTexture);
+  ff.enable(FF_TEXTURE_2D);
+  ff.setMaterial({ambient: [1,1,1,1], diffuse: [1,1,1,1]});
+
+  ff.setModelMatrix(model);
+  ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
+  gl.bindVertexArray(Skybox.vao);
+  ff.drawElements(gl.TRIANGLES, Skybox.indexCount, gl.UNSIGNED_SHORT,0);
+
+  ff.enable(LIGHTING);
+  gl.enable(gl.CULL_FACE);
+
+  mat4.identity(model);
+
   ff.setModelMatrix(model);
   ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
   gl.bindVertexArray(ground.vao);
-  ff.drawElements(gl.TRIANGLES, ground.indexCount, gl.UNSIGNED_SHORT, 0);
+
+  for (const [index, texture] of groundTexture.entries()) {
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    ff.enable(FF_TEXTURE_2D);
+
+    if (index === 0) {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      gl.depthFunc(gl.LESS);
+      ff.enable(LIGHTING);
+      ff.setMaterial({ ambient: [1, 1, 1, 1], diffuse: [1, 1, 1, 1] });
+    } else {
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+      ff.disable(LIGHTING);
+    }
+
+    ff.drawElements(gl.TRIANGLES, ground.indexCount, gl.UNSIGNED_SHORT, 0);
+  }
+
+  ff.disable(FF_TEXTURE_2D);
+  ff.enable(LIGHTING);
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  gl.depthFunc(gl.LESS);
+
+  for (const wall of wallScene.walls) {
+    gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, wallScene.brickTexture);
+    ff.enable(FF_TEXTURE_2D);
+    ff.enable(LIGHTING);
+    ff.setMaterial({ ambient: [1, 1, 1, 1], diffuse: [1, 1, 1, 1] });
+
+    mat4.fromTranslation(model, wall.position);
+    mat4.rotateY(model, model, wall.rotationY);
+    ff.setModelMatrix(model);
+    ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
+    gl.bindVertexArray(wallScene.mesh.vao);
+    ff.drawElements(gl.TRIANGLES, wallScene.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
+
+    if (!wall.hasEmblem) continue;
+
+    const emblemSize = Math.min(1.5, wall.width * 0.6, wall.height * 0.6);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    ff.disable(LIGHTING);
+    ff.setColor([1, 1, 1, 1]);
+    gl.bindTexture(gl.TEXTURE_2D, wallScene.emblemTexture);
+
+    mat4.fromTranslation(model, wall.position);
+    mat4.rotateY(model, model, wall.rotationY);
+    mat4.translate(model, model, [0, -emblemSize / 2, wall.depth / 2 + 0.02]);
+    mat4.scale(model, model, [emblemSize, emblemSize, 1]);
+    ff.setModelMatrix(model);
+    ff.setNormalMatrix(mat3.normalFromMat4(normalMatrix, model));
+    gl.bindVertexArray(wallScene.emblemMesh.vao);
+    ff.drawElements(gl.TRIANGLES, wallScene.emblemMesh.indexCount, gl.UNSIGNED_SHORT, 0);
+
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    ff.enable(LIGHTING);
+  }
+  ff.disable(FF_TEXTURE_2D);
 
   for (const part of tankParts) {
-    ff.setMaterial({ ambient: part.color, diffuse: part.color });
+    const materialColor = part.texture ? TankColorMultiplier : part.color;
+
+    if (part.texture) {
+      gl.activeTexture(gl.TEXTURE0 + TEXTURE_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, part.texture);
+      ff.enable(FF_TEXTURE_2D);
+    } else {
+      ff.disable(FF_TEXTURE_2D);
+    }
+
+    ff.setMaterial({ ambient: materialColor, diffuse: materialColor });
 
     setTankPartModelMatrix(model, part, tankX, tankZ, tankHeading, turretHeading, turretPivot);
     ff.setModelMatrix(model);
@@ -207,6 +431,7 @@ export function render(
     gl.bindVertexArray(part.mesh.vao);
     ff.drawElements(gl.TRIANGLES, part.mesh.indexCount, gl.UNSIGNED_SHORT, 0);
   }
+  ff.disable(FF_TEXTURE_2D);
 
   for (const wheel of tankWheels){
     ff.setMaterial({ ambient: wheel.color, diffuse: wheel.color });

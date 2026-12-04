@@ -1,9 +1,10 @@
 export interface CubeGeometry {
     vertices: Float32Array;
     indices: Uint16Array;
+    hasUV: boolean
 }
 
-export function createCube(width = 1, height = 1, depth = 1): CubeGeometry {
+export function createCube(width = 1, height = 1, depth = 1, withUV = false): CubeGeometry {
     if (!Number.isFinite(width) || width <= 0 ||
         !Number.isFinite(height) || height <= 0 ||
         !Number.isFinite(depth) || depth <= 0 
@@ -68,5 +69,26 @@ export function createCube(width = 1, height = 1, depth = 1): CubeGeometry {
         20, 21, 22, 20, 22, 23,
     ]);
 
-    return { vertices, indices };
+    if (!withUV) {
+        return { vertices, indices, hasUV: false};
+    }
+
+    const faceUVs = [
+        [0,0], [1,0], [0,1], [1,1],
+    ];
+
+    const texturedVertices =  new Float32Array((vertices.length / 6) * 8);
+
+    for (let i = 0; i < vertices.length / 6; i++) {
+        const source = i * 6;
+        const target = i * 8;
+
+        texturedVertices.set(vertices.subarray(source, source + 6), target);
+
+        const [u, v] = faceUVs[i % 4];
+        texturedVertices[target + 6] = u;
+        texturedVertices[target + 7] = v;
+    }
+
+    return {vertices: texturedVertices, indices, hasUV: true};
 }

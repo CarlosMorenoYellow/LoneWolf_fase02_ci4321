@@ -1,9 +1,10 @@
 export interface Prism {
     vertices: Float32Array;
     indices: Uint16Array;
+    hasUV: boolean;
 }
 
-export function createPrism(radio = 1, altura = 2, lados = 3): Prism {
+export function createPrism(radio = 1, altura = 2, lados = 3, withUV = false): Prism {
     if (!Number.isFinite(radio) || radio <= 0) throw new RangeError('Radio debe ser positivo finito');
     if (!Number.isFinite(altura) || altura <= 0) throw new RangeError('Altura debe ser positivo finito');
     if (!Number.isFinite(lados) || lados < 3) throw new RangeError('la cantidad de lados debe ser igual o mayor a tres');
@@ -12,11 +13,22 @@ export function createPrism(radio = 1, altura = 2, lados = 3): Prism {
     const vertices: number[] = [];
     const indices: number[] = [];
 
-    function agregarVertice(x: number, y: number, z: number, nx: number, ny: number, nz: number): number {
-        const index = vertices.length / 6;
-        vertices.push(x, y, z, nx, ny, nz);
-        return index;
+    const vertexStride = withUV ? 8 : 6;
 
+    function agregarVertice(
+        x: number,
+        y: number,
+        z: number,
+        nx: number,
+        ny: number,
+        nz: number,
+        u = 0,
+        v = 0,
+    ): number {
+        const index = vertices.length / vertexStride;
+        vertices.push(x, y, z, nx, ny, nz);
+        if (withUV) vertices.push(u, v);
+        return index;
     }
 
     for (let i = 0; i < lados; i++){
@@ -31,27 +43,33 @@ export function createPrism(radio = 1, altura = 2, lados = 3): Prism {
         const nx = Math.cos(anguloMedio);
         const nz = Math.sin(anguloMedio);
 
-        const fondo0 = agregarVertice(x0, -MediaAltura, z0, nx, 0, nz);
-        const top0 = agregarVertice(x0, MediaAltura, z0, nx, 0, nz);
-        const top1 = agregarVertice(x1, MediaAltura, z1, nx, 0, nz);
-        const fondo1 = agregarVertice(x1, -MediaAltura, z1, nx, 0, nz);
+        const u0 = i / lados;
+        const u1 = (i + 1) / lados;
+        const fondo0 = agregarVertice(x0, -MediaAltura, z0, nx, 0, nz, u0, 0);
+        const top0 = agregarVertice(x0, MediaAltura, z0, nx, 0, nz, u0, 1);
+        const top1 = agregarVertice(x1, MediaAltura, z1, nx, 0, nz, u1, 1);
+        const fondo1 = agregarVertice(x1, -MediaAltura, z1, nx, 0, nz, u1, 0);
 
         indices.push(fondo0, top0, top1, fondo0, top1, fondo1);
     }
 
 
-    const topCentro = agregarVertice(0, MediaAltura, 0, 0, 1, 0);
+    const topCentro = agregarVertice(0, MediaAltura, 0, 0, 1, 0, 0.5, 0.5);
     const topRing: number[] = [];
     for (let i = 0; i < lados; i++) {
         const angulo = (i * 2 * Math.PI) / lados;
-        topRing.push(agregarVertice( radio * Math.cos(angulo), MediaAltura, radio * Math.sin(angulo), 0, 1, 0));
+        const x = radio * Math.cos(angulo);
+        const z = radio * Math.sin(angulo);
+        topRing.push(agregarVertice(x, MediaAltura, z, 0, 1, 0, x / (2 * radio) + 0.5, z / (2 * radio) + 0.5));
     }
 
-    const fondoCentro = agregarVertice(0, -MediaAltura, 0, 0, -1, 0);
+    const fondoCentro = agregarVertice(0, -MediaAltura, 0, 0, -1, 0, 0.5, 0.5);
     const fondoRing: number[] = [];
     for (let i = 0; i < lados; i++) {
         const angulo = (i * 2 * Math.PI) / lados;
-        fondoRing.push(agregarVertice( radio * Math.cos(angulo), -MediaAltura, radio * Math.sin(angulo), 0, -1, 0));
+        const x = radio * Math.cos(angulo);
+        const z = radio * Math.sin(angulo);
+        fondoRing.push(agregarVertice(x, -MediaAltura, z, 0, -1, 0, x / (2 * radio) + 0.5, z / (2 * radio) + 0.5));
     }
 
 
@@ -64,6 +82,7 @@ export function createPrism(radio = 1, altura = 2, lados = 3): Prism {
 
     return {
         vertices: new Float32Array(vertices),
-        indices: new Uint16Array(indices)
+        indices: new Uint16Array(indices),
+        hasUV: withUV,
     };
 }

@@ -1,9 +1,15 @@
 export interface SphereGeometry {
     vertices: Float32Array;
     indices: Uint16Array;
+    hasUV: boolean;
 }
 
-export function createSphere(radio = 1, latitudSegmentos = 16, longitudSegmentos = 32): SphereGeometry {
+export function createSphere(
+    radio = 1,
+    latitudSegmentos = 16,
+    longitudSegmentos = 32,
+    withUV = false,
+): SphereGeometry {
     if (!Number.isFinite(radio) || radio <= 0){
         throw new RangeError('radio de la esfera debe ser un numero finito positivo');
     }
@@ -38,6 +44,12 @@ export function createSphere(radio = 1, latitudSegmentos = 16, longitudSegmentos
             const nz = sinTheta * Math.sin(phi);
 
             DatosVertex.push(radio * nx, radio * ny, radio * nz, nx, ny, nz);
+            if (withUV) {
+                DatosVertex.push(
+                    segmentoLong / longitudSegmentos,
+                    1 - segmentoLat / latitudSegmentos,
+                );
+            }
         }
     }
 
@@ -60,5 +72,6 @@ export function createSphere(radio = 1, latitudSegmentos = 16, longitudSegmentos
     return {
         vertices: new Float32Array(DatosVertex),
         indices: new Uint16Array(DatosIndex),
+        hasUV: withUV,
     };
 };

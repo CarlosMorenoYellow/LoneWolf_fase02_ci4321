@@ -1,4 +1,4 @@
-# LoneWolf
+# FASE 2 PROYECTO DE MATERIA CI4321
 
 ## Integrante
 
@@ -37,3 +37,26 @@ LoneWolf
 | `1`, `2`, `3` | Seleccionar nivel de potencia |
 | `F` | Cambiar al siguiente nivel de potencia |
 | `R` | Reiniciar la partida |
+| `V` | Cambia el color del tanque |
+
+## Creditos de Assets
+
+### Paredes:
+Screaming Brain Studios (SBS): https://screamingbrainstudios.itch.io/tiny-texture-pack-2
+
+### Tanque:
+Rob Tuytel: https://polyhaven.com/a/green_metal_rust
+
+### Bala (por implementar): 
+Tolg Arslan: https://www.sharetextures.com/textures/metal/steel
+
+### Skybox:
+Space Spheremaps: https://space-spheremaps.itch.io/space-spheremaps
+
+### Suelo:
+texturas no hechas por el equipo. link no disponible actualmente :c
+
+### Billboars:
+Fueron hechos a mano en pixelart por el equipo LoneWolf. Claramente inspirados en la IP de HELLDIVERS de Arrowhead Studios.
+
+

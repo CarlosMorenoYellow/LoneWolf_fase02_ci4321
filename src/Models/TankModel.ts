@@ -18,6 +18,7 @@ export type TankPart = {
   rotationY?: number;
   rotationZ?: number;
   turretMounted?: boolean;
+  texture?: WebGLTexture;
 };
 
 export type RotatingWheel = TankPart & {
@@ -36,23 +37,25 @@ export function createTankModel(
   gl: WebGL2RenderingContext,
   mediumPowerColor: Color = INACTIVE_COLOR,
   highPowerColor: Color = INACTIVE_COLOR,
+  chassisTexture?: WebGLTexture,
 ): TankModel {
-  const cube = createMesh(gl, createCube(1, 0.7, 1.05));
+  const cube = createMesh(gl, createCube(1, 0.7, 1.05, true));
   const wheels = createMesh(gl, createPrism(0.28, 2.2, 4));
-  const rotWheels1 = createMesh(gl, createPrism(0.3,1,6));
-  const rotWheels2 = createMesh(gl, createPrism(0.2,1,6));
-  const cannonMesh = createMesh(gl, createPrism(0.28, CANNON_BARREL_LENGTH, 8));
-  const triangularPiece = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.9));
+  const rotWheels1 = createMesh(gl, createPrism(0.3,1,5));
+  const rotWheels2 = createMesh(gl, createPrism(0.2,1,5));
+  const cannonMesh = createMesh(gl, createPrism(0.28, CANNON_BARREL_LENGTH, 8, true));
+  const triangularPiece = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.9, false, true));
   const wheelBorder = createMesh(gl, createTriangularPrism(0.65, 0.65, 1.8, true));
 
   const cannon: TankPart = {
     mesh: cannonMesh,
     position: [0.2, 0.9, -0.32],
     scale: [0.5, 0.8, 0.5],
-    color: [0x2d / 255, 0x30 / 255, 0x17 / 255, 1],
+    color: [1,1,1,1],
     rotationX: Math.PI /2,
     rotationY: Math.PI,
     turretMounted: true,
+    texture: chassisTexture
 };
   const powerIndicatorHigh: TankPart = {
     mesh: cube,
@@ -204,20 +207,23 @@ export function createTankModel(
       mesh: cube,
       position: [0, 0.55, 0],
       scale: [1.7, 0.65, 2],
-      color: [0.2, 0.22, 0.24, 1],
+      color: [1, 1, 1, 1],
+      texture: chassisTexture,
     },
     {
       mesh: triangularPiece,
       position: [0.85, 0.32, 0.0001],
       scale: [0.7, 0.7, 1.1],
-      color: [0.2, 0.22, 0.24, 1],
+      color: [1, 1, 1, 1],
+      texture: chassisTexture,
     },
     {
       mesh: triangularPiece,
       position: [-0.85, 0.32, 0.0001],
       scale: [0.7, 0.7, 1.1],
-      color: [0.2, 0.22, 0.24, 1],
+      color: [1, 1, 1, 1],
       rotationY: Math.PI,
+      texture: chassisTexture,
     },
     {
       mesh: wheelBorder,
@@ -267,6 +273,7 @@ export function createTankModel(
       scale: [1, 0.5, 1],
       color: [0x54 / 255, 0x61 / 255, 0x14 / 255, 1],
       turretMounted: true,
+      texture: chassisTexture,
     },
     cannon,
     powerIndicatorHigh,
@@ -279,5 +286,11 @@ export function createTankModel(
     },
   ];
 
-  return { parts, cannon, powerIndicatorHigh, powerIndicatorMedium, rotatingWheels: wheelsWithRadii };
+  return { 
+    parts, 
+    cannon, 
+    powerIndicatorHigh, 
+    powerIndicatorMedium, 
+    rotatingWheels: wheelsWithRadii,
+  };
 }
